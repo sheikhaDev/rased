@@ -54,6 +54,15 @@ body.home-screen{background:#073c37}.home-screen header{display:none}
 .start-links button{display:grid;grid-template-columns:auto 1fr;align-items:center;column-gap:13px;text-align:start;padding:16px;border:0;background:transparent;color:#173f35}.start-links button+button{border-inline-start:1px solid #d4e2da}.start-links button:hover{background:#e7f2e9;border-radius:10px}.start-links strong,.start-links small{display:block}.start-links strong{font-size:18px}.start-links small{font-size:13px;color:#4b685d}.start-links svg{box-sizing:content-box;width:23px;height:23px;padding:10px;border-radius:12px;background:#deeee3;color:#0b6e66}.home-screen button:focus-visible{outline:3px solid #e5a941;outline-offset:2px}
 @media(max-width:850px){.start-links{max-width:520px;grid-template-columns:1fr;padding:4px 16px}.start-links button{padding:13px 2px}.start-links button+button{border-inline-start:0;border-top:1px solid #d4e2da}.start-links button::after{content:'‹';font:24px/1 Arial;color:#547c6a}.start-links button{grid-template-columns:auto 1fr auto}}
 @media(max-width:600px){nav button{font-size:13px}}
+
+:root{--button-mint:#d9f2ee;--button-ink:#0b3d39;--button-active:#0b6e66;--button-hover:#c5e7df}
+.start-panel button,.start-links button,.b:not(.x),.strip button:not(.on),.tri button:not(.on),.chips button:not(.on){background:var(--button-mint);color:var(--button-ink)}
+.start-links{gap:6px}.start-links button{border-radius:10px}.start-links button+button{border:0}.start-links svg{background:transparent;color:var(--button-active)}
+.start-panel button:hover,.start-links button:hover,.b:not(.x):hover{background:var(--button-hover)}
+.strip button.on,.chips button.on{background:var(--button-active);border-color:var(--button-active);color:white}
+nav button.on{border-color:var(--button-mint)}
+#rosterFile::file-selector-button{background:var(--button-mint);color:var(--button-ink);border:0;border-radius:8px;padding:8px 12px;cursor:pointer}
+@media(max-width:850px){.start-links{padding:8px}.start-links button{padding-inline:12px}}
 </style></head><body>
 <header><div class="lg"><b>راصد</b><span>تقويم المهارات في الحصة</span></div><nav id="nav"></nav></header>
 <main id="m"></main><div id="toast"></div>
