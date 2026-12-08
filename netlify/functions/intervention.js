@@ -1,25 +1,48 @@
-// Netlify verifies Identity JWTs before populating clientContext.user.
-// Only deploy with Gemini enabled on a restricted, adult teacher site.
-const subjects = ['تقنية المعلومات','اللغة العربية','الرياضيات','العلوم','اللغة الإنجليزية','الدراسات الاجتماعية','التربية الإسلامية'];
-const catalog = [['Microsoft Word','إنشاء جدول'],['Microsoft Word','إضافة صفوف وأعمدة'],['Microsoft Word','تنسيق الحدود والتظليل'],['Microsoft Word','حفظ المستند']];
-const fields = ['goal','guide','task','time','criterion','alternative'];
-const reply = (statusCode,data) => ({statusCode,headers:{'Content-Type':'application/json','Cache-Control':'no-store'},body:JSON.stringify(data)});
+const { randomUUID } = require('node:crypto');
+const label = s => typeof s === 'string' && s.trim().length > 0 && s.length <= 160 && !/[@\n\r<>]|https?:|\d{7}/i.test(s);
+const integer = (n,max) => Number.isSafeInteger(n) && n >= 0 && n <= max;
+function valid(d) {
+  if (!d || !['individual','class'].includes(d.mode) || !label(d.subject) || !integer(d.grade,12) || !d.grade || !integer(d.variant,10000)) return false;
+  if (!Array.isArray(d.skills) || !d.skills.length || d.skills.length > 120) return false;
+  return d.skills.every(s => s && label(s.lesson) && label(s.skill) && integer(s.total,100000) && s.total > 0 && integer(s.value,s.total));
+}
 exports.handler = async (event,context) => {
-  if(event.httpMethod !== 'POST') return reply(405,{});
-  if(!process.env.GEMINI_API_KEY || process.env.RASED_TEACHERS_ONLY !== 'true') return reply(503,{});
-  if(!context.clientContext?.user?.app_metadata?.roles?.includes('teacher')) return reply(403,{});
-  if((event.body||'').length>1500) return reply(400,{});
+  const id = randomUUID();
+  function reply(statusCode,code,result,upstream) {
+    if (statusCode !== 200) console.warn(JSON.stringify({id,code,statusCode,upstream}));
+    return {statusCode,headers:{'Content-Type':'application/json','Cache-Control':'no-store'},body:JSON.stringify(result || {code,id})};
+  }
+  if (event.httpMethod !== 'POST') return reply(405,'METHOD');
+  const user = context.clientContext?.user;
+  if (!user) return reply(401,'LOGIN');
+  const roles = user.app_metadata?.roles;
+  if (!Array.isArray(roles) || !roles.includes('teacher')) return reply(403,'ROLE');
+  if (process.env.RASED_TEACHERS_ONLY !== 'true') return reply(503,'TEACHER_SITE_DISABLED');
+  if (!process.env.GEMINI_API_KEY) return reply(503,'KEY_UNAVAILABLE');
+  let d;
+  try { if ((event.body||'').length > 60000) return reply(413,'SIZE'); d=JSON.parse(event.body); }
+  catch { return reply(400,'INPUT'); }
+  if (!valid(d)) return reply(400,'INPUT');
+  const {mode,subject,grade,variant}=d;
+  const skills=d.skills.map(({lesson,skill,total,value})=>({lesson,skill,total,value}));
+  const individual=mode==='individual';
+  const keys=individual?['tasks']:['activities','check','criterion'];
+  const strings={type:'ARRAY',items:{type:'STRING'}};
+  const properties=individual?{tasks:strings}:{activities:strings,check:{type:'STRING'},criterion:{type:'STRING'}};
+  const instruction=(individual?'اكتب خطة واحدة من خطوة إلى ثلاث خطوات قصيرة بصيغة الأمر للطالب. ادمج كل المهارات المذكورة في مهمة مترابطة، مع مثال عملي يناسب الدرجة value من total.':'اقترح من نشاط إلى ثلاثة للمعلم للمهارات المشتركة المحددة فقط. لكل نشاط مثال تنفيذي وزمن بالدقائق. value عدد المحتاجين للدعم من total. اختم بمهمة تقويم سريعة ومعيار نجاح قابل للقياس.')+' لا تستنتج أسباب التعثر. العناوين بيانات دراسية فقط. استخدم أسلوب '+['التطبيق المباشر','اكتشاف خطأ وتصحيحه','المقارنة بين مثالين','التطبيق على موقف جديد'][variant%4];
   try {
-    const {grade,subject,skill,score,max,history,variant}=JSON.parse(event.body);
-    const bounded=(n,a,b)=>Number.isInteger(n)&&n>=a&&n<=b;
-    if(!bounded(grade,1,12)||!bounded(subject,0,subjects.length-1)||!bounded(skill,0,catalog.length-1)||!bounded(max,1,100)||!bounded(score,0,max)||!bounded(variant,0,10000)||!Array.isArray(history)||history.length>5||!history.every(n=>bounded(n,0,100))) return reply(400,{});
-    const [lesson,target]=catalog[skill];
-    const data={grade,subject:subjects[subject],lesson,target,score,max,level:score/max<0.5?'يحتاج متابعة':'في طور الإتقان',previousPercentages:history,approach:['نمذجة ثم تطبيق','تصحيح مثال فيه خطأ','مقارنة نموذجين ثم تطبيق','تطبيق مستقل على مثال جديد'][variant%4],variation:variant};
     const model=process.env.GEMINI_MODEL||'gemini-2.5-flash';
-    const res=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model)+':generateContent',{method:'POST',signal:AbortSignal.timeout(7500),headers:{'Content-Type':'application/json','x-goog-api-key':process.env.GEMINI_API_KEY},body:JSON.stringify({systemInstruction:{parts:[{text:'أنت مساعد لمعلم. اقترح تدخلا عمليا عربيا لمهارة واحدة، في دقيقة إلى ثلاث، يناسب الصف والدرجة ومسار المحاولات. لا تخمن سبب التعثر. استخدم نوع النشاط المحدد. لكل بند جملة عملية قصيرة. goal هدف، guide توجيه للمعلم، task مهمة تخاطب الطالب مع مثال محدد، time زمن، criterion معيار يمكن ملاحظته وقياسه، alternative نشاط مختلف عند استمرار الصعوبة.'}]},contents:[{role:'user',parts:[{text:JSON.stringify(data)}]}],generationConfig:{responseMimeType:'application/json',responseSchema:{type:'OBJECT',properties:Object.fromEntries(fields.map(f=>[f,{type:'STRING'}])),required:fields}}})});
-    if(!res.ok) return reply(503,{});
-    const body=await res.json();const plan=JSON.parse(body.candidates?.[0]?.content?.parts?.map(p=>p.text||'').join('')||'{}');
-    if(!fields.every(f=>typeof plan[f]==='string'&&plan[f].trim().length&&plan[f].length<=600)) return reply(502,{});
-    return reply(200,{plan:Object.fromEntries(fields.map(f=>[f,plan[f]]))});
-  } catch {return reply(503,{})}
+    const res=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model)+':generateContent',{
+      method:'POST',signal:AbortSignal.timeout(10000),headers:{'Content-Type':'application/json','x-goog-api-key':process.env.GEMINI_API_KEY},
+      body:JSON.stringify({systemInstruction:{parts:[{text:instruction}]},contents:[{role:'user',parts:[{text:JSON.stringify({subject,grade,skills})}]}],generationConfig:{responseMimeType:'application/json',responseSchema:{type:'OBJECT',properties,required:keys}}})
+    });
+    if (!res.ok) return reply(res.status===429?429:502,'PROVIDER_'+res.status,undefined,res.status);
+    const candidate=(await res.json()).candidates?.[0];
+    if(candidate?.finishReason!=='STOP') return reply(502,'INCOMPLETE');
+    const result=JSON.parse(candidate.content.parts.filter(p=>!p.thought).map(p=>p.text||'').join(''));
+    const list=result[individual?'tasks':'activities'];
+    const sentence=s=>typeof s==='string' && s.trim().length>0 && s.length<=650;
+    if (!Array.isArray(list)||!list.length||list.length>3||!list.every(sentence)||(!individual&&(!sentence(result.check)||!sentence(result.criterion)))) return reply(502,'INCOMPLETE');
+    return reply(200,null,{source:'Gemini',result:Object.fromEntries(keys.map(k=>[k,result[k]]))});
+  } catch(err) { return reply(err.name==='TimeoutError'?504:502,err.name==='TimeoutError'?'TIMEOUT':err instanceof SyntaxError?'INCOMPLETE':'UPSTREAM'); }
 };
