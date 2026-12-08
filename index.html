@@ -176,26 +176,27 @@ function aiPanel(d){
  return (list?'<ul>'+list.map(x=>'<li>'+e(x)+'</li>').join('')+'</ul><small>المصدر · Gemini</small>':'')+
  (r?.check?'<h4>التقويم السريع</h4><p>'+e(r.check)+'</p><b>معيار النجاح</b><p>'+e(r.criterion)+'</p>':'')+
  '<p role="status">'+e(state.busy?'جارٍ الإعداد…':state.message||'')+'</p>'+
- ((!entry||mode==='individual')?'<button class="b np" '+(state.busy?'disabled':'')+' onclick="generate(\''+mode+'\')">'+(entry?labels[1]:labels[0])+'</button>':'')+
- (!window.netlifyIdentity?.currentUser()&&window.netlifyIdentity?'<button class="b g np" onclick="window.netlifyIdentity.open(\'login\')">دخول المعلم</button>':'');
+ ((!entry||mode==='individual')?'<button class="b np" '+(state.busy?'disabled':'')+' onclick="generate(\''+mode+'\')">'+(entry?labels[1]:labels[0])+'</button>':'');
 }
 function openClassAnalysis(){ui.ai=1;render();if(current('class'))generate('class')}
 function vDash(){
  const c=cls();if(!c||!sub())return empty('أضف صفًا ومادة أولًا.');
- const a=analysis(),eligible=a.rows.filter(r=>r.skills.some(i=>i.value/i.total<mastery));
- const facts=a.skills.map(i=>'<tr><td>'+e(i.lesson)+' · '+e(i.skill)+'</td><td>'+(a.n-i.value)+' ('+pr(1-i.value/a.n)+')</td><td>'+i.value+' ('+pr(i.value/a.n)+')</td></tr>').join('');
- const levels=[0,0,0,0];for(const {skills} of a.rows){const p=skills.reduce((n,i)=>n+i.value,0)/skills.reduce((n,i)=>n+i.total,0);levels[p>=.9?0:p>=mastery?1:p>=.5?2:3]++}
- const distribution='<p>توزيع متوسط الأداء · '+['متفوق','متقن','يقترب من الإتقان','يحتاج إلى دعم'].map((s,j)=>s+' '+levels[j]).join(' · ')+'</p>';
- const details=a.rows.length?'<details class="c"><summary>درجات الطلبة في المهارات</summary>'+distribution+'<div class="tw"><table><tr><th>الطالب</th>'+a.rows[0].skills.map(i=>'<th>'+e(i.lesson)+' · '+e(i.skill)+'</th>').join('')+'</tr>'+a.rows.map(r=>'<tr><th>'+e(r.st.n)+'</th>'+r.skills.map(i=>'<td>'+i.value+'/'+i.total+'</td>').join('')+'</tr>').join('')+'</table></div></details>':'';
- const strong=a.skills.filter(i=>1-i.value/a.n>=.8).map(i=>e(i.skill));
- const d=descriptor('class');
- return pick()+'<section class="c"><h3>أداء الصف في المادة</h3><p>اكتمل تقييم '+a.n+' من '+c.st.length+' · غير مكتمل '+(c.st.length-a.n)+'</p>'+(a.n?'<p>أتقن جميع المهارات '+(a.n-eligible.length)+' ('+pr(1-eligible.length/a.n)+') · متوسط الدرجات '+pr(a.mean)+'</p>':'')+'</section>'+
- (a.n?'<section class="c"><h3>المهارات مرتبة حسب انتشار الصعوبة</h3><div class="tw"><table><tr><th>المهارة</th><th>متقنون</th><th>يحتاجون دعمًا</th></tr>'+facts+'</table></div><p class="mu">الإتقان من ٧٥٪ في المهارة. يشمل الحساب من أكملوا جميع مهارات المادة.</p></section>'+
- '<section class="c"><h3>الخطط الفردية</h3>'+ (eligible.map(r=>'<button class="b g" onclick="ui.rs=cls().st['+c.st.indexOf(r.st)+'].id;tab(\'rep\')">'+e(r.st.n)+'</button>').join(' ')||'أتقن الجميع المهارات.')+'</section>'+
- '<section class="c"><button class="b" onclick="openClassAnalysis()">تحليل الصعوبات واقتراح الأنشطة العلاجية</button>'+(ui.ai?'<h4>نقاط القوة</h4><p>'+(strong.join('، ')||'لم تبلغ أي مهارة إتقان ٨٠٪ من الصف.')+'</p><h4>أولويات الحصة القادمة</h4><p>'+ (a.shared.map(i=>e(i.lesson)+' · '+e(i.skill)+' ('+i.value+' من '+a.n+')').join('، ')||'لا توجد صعوبة مشتركة تستدعي إعادة الشرح الجماعي.')+'</p><p class="mu">تقتصر الأولويات على الطلبة مكتملي التقييم. الأولوية الجماعية عند احتياج طالبين على الأقل و٣٠٪ من المقوّمين للدعم. تُتابع الصعوبات الأقل انتشارًا فرديًا.</p>'+(d?aiPanel(d):''):'')+'</section>':'')+
- details+'<button class="b g" onclick="xl()">تصدير الدرجات إلى Excel</button>';
+ const a=analysis();
+ if(!a.n)return pick()+'<div class="c" style="text-align:center"><h3>📊 لوحة المتابعة</h3><p>ستظهر النتائج بعد اكتمال تقييم أول طالب في المادة.</p><button class="b" onclick="tab(&quot;rate&quot;)">ابدأ الرصد</button></div>';
+ const eligible=a.rows.filter(r=>r.skills.some(i=>i.value/i.total<mastery));
+ const mastered=(a.n-eligible.length)/a.n;
+ const colors=['#15803d','#0d9488','#d97706','#dc2626'];
+ const labels=['متفوق','متقن','يقترب من الإتقان','يحتاج إلى دعم'];
+ const levels=[0,0,0,0];
+ for(const row of a.rows){const score=row.skills.reduce((sum,i)=>sum+i.value,0)/row.skills.reduce((sum,i)=>sum+i.total,0);levels[score>=.9?0:score>=mastery?1:score>=.5?2:3]++;}
+ const cards=[[pr(a.mean),'متوسط الدرجات'],[a.n+' / '+c.st.length,'اكتمل تقييمهم'],[c.st.length-a.n,'تقييمات غير مكتملة'],[eligible.length,'طلبة يحتاجون إلى متابعة']];
+ const hero='<section class="c hero"><svg viewBox="0 0 140 140" style="width:170px" role="img" aria-label="نسبة إتقان جميع المهارات '+pr(mastered)+'"><circle cx="70" cy="70" r="52" fill="none" stroke="var(--ln)" stroke-width="14"/><circle cx="70" cy="70" r="52" fill="none" stroke="var(--pr)" stroke-width="14" pathLength="100" stroke-dasharray="'+(100*mastered)+' 100" transform="rotate(-90 70 70)"/><text x="70" y="72" text-anchor="middle" font-size="28" font-weight="800" fill="var(--tx)">'+pr(mastered)+'</text><text x="70" y="92" text-anchor="middle" font-size="11" fill="var(--mu)">نسبة الإتقان</text></svg><div class="kg">'+cards.map(([value,label])=>'<div class="kc"><b>'+value+'</b><span>'+label+'</span></div>').join('')+'</div></section>';
+ const dist='<section class="c"><h3>توزيع المستويات</h3><div class="dist">'+levels.map((v,j)=>'<i style="background:'+colors[j]+';width:'+v/a.n*100+'%"></i>').join('')+'</div><div class="lgd">'+labels.map((label,j)=>'<span><i style="background:'+colors[j]+'"></i>'+label+' · <b>'+levels[j]+'</b></span>').join('')+'</div></section>';
+ const grades='<section class="c"><h3>درجات الطلبة في المهارات</h3><div class="tw"><table class="ht"><tr><th>الطالب</th>'+a.rows[0].skills.map(i=>'<th>'+e(i.lesson)+' · '+e(i.skill)+'</th>').join('')+'</tr>'+a.rows.map(r=>'<tr><td>'+e(r.st.n)+'</td>'+r.skills.map(i=>'<td><span class="cell" style="background:'+cl(i.value/i.total)+'">'+i.value+' / '+i.total+'</span></td>').join('')+'</tr>').join('')+'</table></div></section>';
+ const skills='<section class="c"><h3>المهارات من الأصعب إلى الأسهل</h3>'+a.skills.map(i=>'<div class="sk"><div class="row"><b>'+e(i.lesson)+' · '+e(i.skill)+'</b><span class="mu">متقنون '+(a.n-i.value)+' · يحتاجون دعمًا '+i.value+'</span></div><div class="bar"><i style="background:'+cl(1-i.value/a.n)+';width:'+100*(1-i.value/a.n)+'%"></i></div></div>').join('')+'<p class="mu">تبيّن الأشرطة نسبة من أتقنوا كل مهارة من الطلبة مكتملي التقييم.</p></section>';
+ const strong=a.skills.filter(i=>1-i.value/a.n>=.8).map(i=>e(i.skill));const d=descriptor('class');
+ return pick()+hero+dist+grades+skills+'<section class="c"><h3>الخطط الفردية</h3>'+ (eligible.map(r=>'<button class="b g" onclick="ui.rs=cls().st['+c.st.indexOf(r.st)+'].id;tab(\'rep\')">'+e(r.st.n)+'</button>').join(' ')||'أتقن الجميع المهارات.')+'</section>'+ '<section class="c"><button class="b" onclick="openClassAnalysis()">تحليل الصعوبات واقتراح الأنشطة العلاجية</button>'+(ui.ai?'<h4>نقاط القوة</h4><p>'+(strong.join('، ')||'لم تبلغ أي مهارة إتقان ٨٠٪ من الصف.')+'</p><h4>أولويات الحصة القادمة</h4><p>'+ (a.shared.map(i=>e(i.lesson)+' · '+e(i.skill)+' ('+i.value+' من '+a.n+')').join('، ')||'لا توجد صعوبة مشتركة تستدعي إعادة الشرح الجماعي.')+'</p><p class="mu">تقتصر الأولويات على الطلبة مكتملي التقييم. الأولوية الجماعية عند احتياج طالبين على الأقل و٣٠٪ من المقوّمين للدعم. تُتابع الصعوبات الأقل انتشارًا فرديًا.</p>'+(d?aiPanel(d):''):'')+'</section>'+'<button class="b g big" onclick="xl()">تصدير الدرجات إلى Excel</button>';
 }
-
 function vRate(){const c=cls(),s=sub(),k=skl();if(!c||!s||!k||!c.st.length)return pick(1)+empty('أضف صفًا وطلبة ومادة ومهارة لتبدأ الرصد.');
  ui.i=Math.min(ui.i,c.st.length-1);const st=c.st[ui.i],key=st.id+k.id;if(ui.dk!==key){ui.dk=key;ui.dr={};ui.dd=[];ui.nt=''}
  const h=hist(st.id,k.id),pv=h.at(-1),p=pc(k,ui.dr),done=k.ind.every(i=>ui.dr[i.id]!=null);
