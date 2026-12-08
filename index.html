@@ -107,6 +107,7 @@ function gradeNumber(name){const clean=name.replace(/[٠-٩]/g,c=>'٠١٢٣٤٥�
 
 const mastery=.75;
 const requests=new Map();
+const newestRequest=new Map();
 function complete(k,v){return !!k?.ind.length && k.ind.every(i=>Number.isFinite(v?.r?.[i.id]) && v.r[i.id]>=0 && v.r[i.id]<=i.w && i.w>0)}
 function profile(st){
  const s=sub(), skills=[];
@@ -148,9 +149,12 @@ async function generate(mode){
  const d=current(mode);if(!d||requests.get(d.key)?.busy)return;
  const old=stored(d), originalClass=ui.cid, originalSubject=ui.sub, originalStudent=ui.rs, originalState=S;
  if(mode==='class'&&old)return render();
- requests.set(d.key,{busy:true});render();
+ newestRequest.set(d.scope,d.key);requests.set(d.key,{busy:true});render();
  try{
   if(!d.payload.grade)throw Error('حدّد رقم الصف في شاشة الإدارة.');
+  const labels=[d.payload.subject,...d.payload.skills.flatMap(i=>[i.lesson,i.skill])];
+  const names=S.classes.flatMap(c=>c.st.map(st=>st.n.trim())).filter(Boolean);
+  if(labels.some(label=>names.some(name=>label.includes(name))||/[@<>]|https?:|\d{7}/i.test(label)))throw Error('احذف البيانات الشخصية من عناوين المادة والمهارات قبل التوليد.');
   const user=window.netlifyIdentity?.currentUser();
   if(!user)throw Error(messages('LOGIN'));
   const variant=old?(old.variant+1)%10001:0;
@@ -160,7 +164,7 @@ async function generate(mode){
   const result=body.result, list=mode==='class'?result?.activities:result?.tasks;
   if(body.source!=='Gemini'||!Array.isArray(list)||!list.length||list.length>3||list.some(x=>typeof x!=='string'||!x.trim())||(mode==='class'&&(!result.check||!result.criterion)))throw Error(messages('INCOMPLETE'));
   if(old&&JSON.stringify(old.result)===JSON.stringify(result))throw Error('عاد النشاط نفسه. يمكنك طلب بديل مرة أخرى.');
-  if(S===originalState && (ui.cid!==originalClass || ui.sub!==originalSubject || (mode==='individual' && ui.rs!==originalStudent) || current(mode)?.key===d.key)){(S.planCache??={})[d.scope]={key:d.key,result,variant};save()}
+  if(newestRequest.get(d.scope)===d.key && S===originalState && (ui.cid!==originalClass || ui.sub!==originalSubject || (mode==='individual' && ui.rs!==originalStudent) || current(mode)?.key===d.key)){(S.planCache??={})[d.scope]={key:d.key,result,variant};save()}
   requests.delete(d.key);
  }catch(err){requests.set(d.key,{message:err.name==='TimeoutError'?messages('TIMEOUT'):err instanceof TypeError?'تعذّر الوصول إلى الخدمة. تحقّق من الاتصال.':err.message})}
  render();
@@ -180,17 +184,19 @@ function vDash(){
  const c=cls();if(!c||!sub())return empty('أضف صفًا ومادة أولًا.');
  const a=analysis(),eligible=a.rows.filter(r=>r.skills.some(i=>i.value/i.total<mastery));
  const facts=a.skills.map(i=>'<tr><td>'+e(i.lesson)+' · '+e(i.skill)+'</td><td>'+(a.n-i.value)+' ('+pr(1-i.value/a.n)+')</td><td>'+i.value+' ('+pr(i.value/a.n)+')</td></tr>').join('');
- const details=a.rows.length?'<details class="c"><summary>درجات الطلبة في المهارات</summary><div class="tw"><table><tr><th>الطالب</th>'+a.rows[0].skills.map(i=>'<th>'+e(i.lesson)+' · '+e(i.skill)+'</th>').join('')+'</tr>'+a.rows.map(r=>'<tr><th>'+e(r.st.n)+'</th>'+r.skills.map(i=>'<td>'+i.value+'/'+i.total+'</td>').join('')+'</tr>').join('')+'</table></div></details>':'';
+ const levels=[0,0,0,0];for(const {skills} of a.rows){const p=skills.reduce((n,i)=>n+i.value,0)/skills.reduce((n,i)=>n+i.total,0);levels[p>=.9?0:p>=mastery?1:p>=.5?2:3]++}
+ const distribution='<p>توزيع متوسط الأداء · '+['متفوق','متقن','يقترب من الإتقان','يحتاج إلى دعم'].map((s,j)=>s+' '+levels[j]).join(' · ')+'</p>';
+ const details=a.rows.length?'<details class="c"><summary>درجات الطلبة في المهارات</summary>'+distribution+'<div class="tw"><table><tr><th>الطالب</th>'+a.rows[0].skills.map(i=>'<th>'+e(i.lesson)+' · '+e(i.skill)+'</th>').join('')+'</tr>'+a.rows.map(r=>'<tr><th>'+e(r.st.n)+'</th>'+r.skills.map(i=>'<td>'+i.value+'/'+i.total+'</td>').join('')+'</tr>').join('')+'</table></div></details>':'';
  const strong=a.skills.filter(i=>1-i.value/a.n>=.8).map(i=>e(i.skill));
  const d=descriptor('class');
  return pick()+'<section class="c"><h3>أداء الصف في المادة</h3><p>اكتمل تقييم '+a.n+' من '+c.st.length+' · غير مكتمل '+(c.st.length-a.n)+'</p>'+(a.n?'<p>أتقن جميع المهارات '+(a.n-eligible.length)+' ('+pr(1-eligible.length/a.n)+') · متوسط الدرجات '+pr(a.mean)+'</p>':'')+'</section>'+
  (a.n?'<section class="c"><h3>المهارات مرتبة حسب انتشار الصعوبة</h3><div class="tw"><table><tr><th>المهارة</th><th>متقنون</th><th>يحتاجون دعمًا</th></tr>'+facts+'</table></div><p class="mu">الإتقان من ٧٥٪ في المهارة. يشمل الحساب من أكملوا جميع مهارات المادة.</p></section>'+
  '<section class="c"><h3>الخطط الفردية</h3>'+ (eligible.map(r=>'<button class="b g" onclick="ui.rs=cls().st['+c.st.indexOf(r.st)+'].id;tab(\'rep\')">'+e(r.st.n)+'</button>').join(' ')||'أتقن الجميع المهارات.')+'</section>'+
- '<section class="c"><button class="b" onclick="openClassAnalysis()">تحليل الصعوبات واقتراح الأنشطة العلاجية</button>'+(ui.ai?'<h4>نقاط القوة</h4><p>'+(strong.join('، ')||'لم تبلغ أي مهارة إتقان ٨٠٪ من الصف.')+'</p><h4>أولويات الحصة القادمة</h4><p>'+ (a.shared.map(i=>e(i.lesson)+' · '+e(i.skill)+' ('+i.value+' من '+a.n+')').join('، ')||'لا توجد صعوبة مشتركة تستدعي إعادة الشرح الجماعي.')+'</p><p class="mu">الأولوية الجماعية عند احتياج طالبين على الأقل و٣٠٪ من المقوّمين للدعم. تُتابع الصعوبات الأقل انتشارًا فرديًا.</p>'+(d?aiPanel(d):''):'')+'</section>':'')+
+ '<section class="c"><button class="b" onclick="openClassAnalysis()">تحليل الصعوبات واقتراح الأنشطة العلاجية</button>'+(ui.ai?'<h4>نقاط القوة</h4><p>'+(strong.join('، ')||'لم تبلغ أي مهارة إتقان ٨٠٪ من الصف.')+'</p><h4>أولويات الحصة القادمة</h4><p>'+ (a.shared.map(i=>e(i.lesson)+' · '+e(i.skill)+' ('+i.value+' من '+a.n+')').join('، ')||'لا توجد صعوبة مشتركة تستدعي إعادة الشرح الجماعي.')+'</p><p class="mu">تقتصر الأولويات على الطلبة مكتملي التقييم. الأولوية الجماعية عند احتياج طالبين على الأقل و٣٠٪ من المقوّمين للدعم. تُتابع الصعوبات الأقل انتشارًا فرديًا.</p>'+(d?aiPanel(d):''):'')+'</section>':'')+
  details+'<button class="b g" onclick="xl()">تصدير الدرجات إلى Excel</button>';
 }
 
-function vRate(){const c=cls(),s=sub(),k=skl();if(!c||!s||!k||!c.st.length)return empty('أضف صفًا وطلبة ومادة ومهارة لتبدأ الرصد.');
+function vRate(){const c=cls(),s=sub(),k=skl();if(!c||!s||!k||!c.st.length)return pick(1)+empty('أضف صفًا وطلبة ومادة ومهارة لتبدأ الرصد.');
  ui.i=Math.min(ui.i,c.st.length-1);const st=c.st[ui.i],key=st.id+k.id;if(ui.dk!==key){ui.dk=key;ui.dr={};ui.dd=[];ui.nt=''}
  const h=hist(st.id,k.id),pv=h.at(-1),p=pc(k,ui.dr),done=k.ind.every(i=>ui.dr[i.id]!=null);
  return pick(1)+`<div class="c np">
@@ -214,11 +220,11 @@ function vRep(){
  const plan=d?'<section class="c"><h3>الخطة العلاجية الفردية · '+e(st.n)+'</h3>'+aiPanel(d)+'</section>':'';
  return pick()+'<div class="c np"><select onchange="ui.rs=this.value;render()">'+opts(c.st,st.id,x=>x.n)+'</select></div>'+plan+report+'<div class="row np"><button class="b" onclick="cp()">نسخ '+(d&&stored(d)?'الخطة':'التقرير')+'</button><button class="b g" onclick="print()">طباعة / حفظ PDF</button><button class="b g" onclick="xl()">تصدير الدرجات إلى Excel</button></div>';
 }
-function rtext(st){const s=sub(),L=[`تقرير أداء وصفي: ${st.n}`,`${cls().n} — ${s.n}`,`التاريخ: ${new Date().toISOString().slice(0,10)}`,''];let t=0,m=0,ct=0;
- s.sk.forEach(k=>{const h=hist(st.id,k.id);if(!complete(k,h.at(-1)))return;const v=h.at(-1),w=k.ind.filter(i=>v.r[i.id]/i.w<mastery).map(i=>`${i.n} (${v.r[i.id]}/${f1(i.w)})`),g=k.ind.filter(i=>v.r[i.id]/i.w>=mastery).map(i=>`${i.n} (${f1(v.r[i.id])}/${f1(i.w)})`);ct++;t+=v.p*10;m+=g.length;
+function rtext(st){const s=sub(),L=[`تقرير أداء وصفي: ${st.n}`,`${cls().n} — ${s.n}`,`التاريخ: ${new Date().toISOString().slice(0,10)}`,''];let t=0,totalWeight=0,m=0,ct=0;
+ s.sk.forEach(k=>{const h=hist(st.id,k.id);if(!complete(k,h.at(-1)))return;const v=h.at(-1),w=k.ind.filter(i=>v.r[i.id]/i.w<mastery).map(i=>`${i.n} (${v.r[i.id]}/${f1(i.w)})`),g=k.ind.filter(i=>v.r[i.id]/i.w>=mastery).map(i=>`${i.n} (${f1(v.r[i.id])}/${f1(i.w)})`);ct++;t+=pc(k,v.r)*k.mx;totalWeight+=k.mx;m+=g.length;
   L.push(`● ${k.n}: ${f1(v.p*k.mx)}/${k.mx} (${lv(v.p)})`);if(h.length>1){const d=(v.p-h[0].p)*k.mx;L.push(`  المقارنة: التقويم الأول ${f1(h[0].p*k.mx)} ← الأخير ${f1(v.p*k.mx)} (${d>0?'تحسن +':d<0?'تراجع ':'ثبات '}${f1(d)})`)}
   if(g.length)L.push(`  نقاط القوة: ${g.join('، ')}`);if(w.length)L.push(`  يحتاج تدريبًا على: ${w.join('، ')}`);if(v.d.length)L.push(`  الصعوبات المرصودة: ${v.d.join('، ')}`);if(v.n)L.push(`  ملاحظة المعلم: ${v.n}`);L.push('')});
- if(!ct)return L.concat('لا توجد تقويمات مسجلة لهذا الطالب بعد.').join('\n');const a=t/ct;
+ if(!ct)return L.concat('لا توجد تقويمات مسجلة لهذا الطالب بعد.').join('\n');const a=10*t/totalWeight;
  L.push(`الخلاصة: المتوسط العام ${f1(a)}/10 (${lv(a/10)})، عدد المهارات المتقنة ${m}.`,profile(st)?"اكتمل تقييم المادة.":"لم يكتمل تقييم جميع مهارات المادة.");return L.join('\n')}
 async function cp(){const d=current('individual'),r=d&&stored(d);const text=r?['الخطة العلاجية الفردية · '+cls().st.find(x=>x.id===ui.rs).n,...r.result.tasks].join('\n'):$('#rep').textContent;try{await navigator.clipboard.writeText(text);toast('تم النسخ')}catch{toast('تعذّر النسخ. حدّد النص وانسخه.')}}
 function vSet(){const c=cls(),s=sub();return`<div class="c"><h3>الصفوف والطلبة</h3><div class="row"><input id="nc" placeholder="اسم صف جديد"><button class="b" onclick="addC()">إضافة صف</button></div>
