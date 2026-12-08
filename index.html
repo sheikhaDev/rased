@@ -44,6 +44,18 @@ pre{white-space:pre-wrap;font:inherit;margin:0}.c svg{width:100%;height:auto;dis
 .tri button.on.f{background:var(--ok);border-color:var(--ok);color:#fff}.tri button.on.m{background:var(--md);border-color:var(--md);color:#fff}.tri button.on.z{background:var(--bd);border-color:var(--bd);color:#fff}
 header{background:linear-gradient(135deg,#0b3d39,#0b6e66)}.c{border-radius:16px}.b:active{transform:scale(.97)}
 .bu{position:fixed;bottom:22%;font-size:30px;pointer-events:none;z-index:30;animation:up 1.2s ease-out forwards}@keyframes up{to{transform:translateY(-240px) rotate(25deg);opacity:0}}@media(prefers-reduced-motion:reduce){.bu{display:none}}
+
+.start-panel{position:relative;isolation:isolate;overflow:hidden;background:#0b4540;color:white;border-radius:22px;padding:clamp(26px,5vw,58px);margin:12px 0 16px}
+.start-panel::before{content:'';position:absolute;z-index:-1;left:-110px;bottom:-185px;width:420px;height:420px;border-radius:50%;background:repeating-radial-gradient(circle,transparent 0 32px,rgba(119,226,197,.16) 33px 34px)}
+.start-panel h1{font-family:inherit;font-weight:800;font-size:clamp(40px,8vw,72px);line-height:1.2;margin:0 0 8px}
+.start-panel p{font-size:clamp(16px,2.5vw,22px);margin:0 0 24px;color:#d5eee8}
+.start-panel button,.start-links button{font:inherit;cursor:pointer;border-radius:12px;font-weight:700}
+.start-panel button{padding:10px 26px;border:0;background:#e2fcbb;color:#14392e}
+.start-links{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.start-links button{background:var(--cd);border:1px solid var(--ln);color:var(--tx);padding:18px;text-align:start}
+.start-links strong,.start-links small{display:block}.start-links strong{font-size:18px}.start-links small{color:var(--mu);font-size:14px;font-weight:500;margin-top:3px}
+.start-links button:hover{border-color:var(--pr)}
+@media(max-width:600px){.start-links{grid-template-columns:1fr;gap:8px}.start-links button{padding:12px 16px}nav button{font-size:13px}}
 </style></head><body>
 <header><div class="lg"><b>راصد</b><span>تقويم المهارات في الحصة</span></div><nav id="nav"></nav></header>
 <main id="m"></main><div id="toast"></div>
@@ -51,7 +63,7 @@ header{background:linear-gradient(135deg,#0b3d39,#0b6e66)}.c{border-radius:16px}
 <script>
 const KEY='rased_v4',$=s=>document.querySelector(s),uid=()=>Math.random().toString(36).slice(2,9);
 const e=x=>String(x??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-let S,ui={tab:'rate',i:0,dr:{},dd:[],nt:'',dk:'',ai:0};
+let S,ui={tab:'home',i:0,dr:{},dd:[],nt:'',dk:'',ai:0};
 function mk(n,mx,ind,df){return{id:uid(),n,mx,ind:ind.map(a=>({id:uid(),n:a[0],w:a[1]})),df}}
 function seed(){
  const sk=[mk('Microsoft Word',10,[['إنشاء جدول',3],['إضافة صفوف وأعمدة',2],['تنسيق الحدود والتظليل',3],['حفظ المستند',2]],['لم يحدد الخلايا قبل التنسيق','أخطأ في عدد الصفوف أو الأعمدة','لم يجد تبويب تخطيط الجدول','نسي حفظ المستند أو اختار موقعًا خاطئًا'])];
@@ -74,9 +86,13 @@ const cls=()=>S.classes.find(c=>c.id===ui.cid)||S.classes[0],sub=()=>S.subjects.
  sel=(id,fn)=>`onchange="${fn}(this.value)" id="${id}"`;
 function set(k,v){if(k=='sub'&&S.subjects.find(x=>x.id===v)?.lock){toast('المتاح حاليًا: تقنية المعلومات فقط');return render()}ui[k]=v;if(k=='cid'){ui.i=0}if(k=='sub'){ui.sk=sub()?.sk[0]?.id;ui.i=0}if(k=='sk')ui.i=0;render()}
 function tab(t){ui.tab=t;render()}
-function render(){const T={rate:'✏️ الرصد',dash:'📊 اللوحة',rep:'📄 التقارير',set:'⚙️ الإدارة'};
+function vHome(){
+ return `<section class="start-panel" aria-labelledby="startTitle"><h1 id="startTitle">راصد</h1><p>مساعد المعلّم لرصد المهارات أثناء الحصة</p><button onclick="tab('rate')">بدء الرصد ←</button></section>
+ <div class="start-links"><button onclick="tab('set')"><strong>إدارة الصفوف</strong><small>استيراد الطلبة وإعداد المهارات</small></button><button onclick="tab('dash')"><strong>لوحة المتابعة</strong><small>متابعة مستوى إتقان المهارات</small></button><button onclick="tab('rep')"><strong>التقارير</strong><small>عرض نتائج الرصد</small></button></div>`;
+}
+function render(){const T={home:'الرئيسية',rate:'✏️ الرصد',dash:'📊 اللوحة',rep:'📄 التقارير',set:'⚙️ الإدارة'};
  $('#nav').innerHTML=Object.keys(T).map(k=>`<button class="${ui.tab==k?'on':''}" onclick="tab('${k}')">${T[k]}</button>`).join('');
- $('#m').innerHTML={rate:vRate,dash:vDash,rep:vRep,set:vSet}[ui.tab]();save()}
+ $('#m').innerHTML={home:vHome,rate:vRate,dash:vDash,rep:vRep,set:vSet}[ui.tab]();save()}
 function pick(p){return`<div class="c np"><div class="row"><select ${sel('s1',"set.bind(0,'cid')")}>${opts(S.classes,cls()?.id,x=>x.n)}</select><select onchange="set('sub',this.value)">${opts(S.subjects,sub()?.id,x=>x.n+(x.lock?' (قريبًا)':''))}</select>${p?`<select onchange="set('sk',this.value)">${opts(sub()?.sk||[],skl()?.id,x=>x.n)}</select>`:''}</div></div>`}
 const empty=t=>`<div class="c"><h3>ابدأ من هنا</h3><p class="mu">${t}</p><button class="b" onclick="tab('set')">فتح الإدارة</button></div>`;
 function vRate(){const c=cls(),s=sub(),k=skl();if(!c||!s||!k||!c.st.length)return empty('أضف صفًا وطلبة ومادة ومهارة لتبدأ الرصد.');
