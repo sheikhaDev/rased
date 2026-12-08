@@ -133,7 +133,7 @@ async function dl(k){const st=cls().st.find(x=>x.id===ui.rs),svg=cert(st);let d=
 function cp(){const t=$('#rep').textContent;(navigator.clipboard?.writeText(t)||Promise.reject()).then(()=>toast('تم نسخ التقرير'),fb).catch(fb);function fb(){try{const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove();toast('تم نسخ التقرير')}catch(x){toast('تعذر النسخ، حدد النص يدويًا')}}}
 function vSet(){const c=cls(),s=sub();return`<div class="c"><h3>الصفوف والطلبة</h3><div class="row"><input id="nc" placeholder="اسم صف جديد"><button class="b" onclick="addC()">إضافة صف</button></div>
  ${S.classes.map(x=>`<div class="row" style="margin-top:8px;justify-content:space-between"><b style="flex:1">${e(x.n)} <span class="mu">(${x.st.length})</span></b><button class="b x" onclick="del('c','${x.id}')">حذف</button></div>`).join('')}
- ${c?`<h4>إضافة طلبة إلى «${e(c.n)}» (اسم في كل سطر)</h4><select onchange="set('cid',this.value)">${opts(S.classes,c.id,x=>x.n)}</select><textarea id="ns" style="margin-top:8px"></textarea><button class="b" style="margin-top:8px" onclick="addS()">إضافة الطلبة</button>
+ ${c?`<h4>إضافة طلبة إلى «${e(c.n)}»</h4><select onchange="set('cid',this.value)">${opts(S.classes,c.id,x=>x.n)}</select><p>في الورقة الأولى، ضعي كل اسم في صف تحت عنوان «اسم الطالب».</p><label for="rosterFile">استيراد أسماء الطلبة من Excel</label><input id="rosterFile" type="file" accept=".xlsx,.xls" onchange="importRoster(this)">
  <div class="chips" style="margin-top:10px">${c.st.map(x=>`<button onclick="del('s','${x.id}')">${e(x.n)} ✕</button>`).join('')}</div>`:''}</div>
  <div class="c"><h3>المواد والبرامج والمهارات</h3><div class="row"><input id="nm" placeholder="اسم مادة جديدة"><button class="b" onclick="addM()">إضافة مادة</button></div>
  ${s?`<h4>برنامج جديد في «${e(s.n)}»</h4><select onchange="set('sub',this.value)">${opts(S.subjects,s.id,x=>x.n)}</select>
@@ -145,7 +145,59 @@ function vSet(){const c=cls(),s=sub();return`<div class="c"><h3>الصفوف و�
 function load2(){ui.cid=S.classes[0]?.id;ui.sub=S.subjects[0]?.id;ui.sk=S.subjects[0]?.sk[0]?.id;ui.i=0;ui.dk='';render()}
 const v=id=>$('#'+id).value.trim();
 function addC(){if(!v('nc'))return;const x={id:uid(),n:v('nc'),st:[]};S.classes.push(x);ui.cid=x.id;render()}
-function addS(){const c=cls();v('ns').split('\n').map(x=>x.trim()).filter(Boolean).forEach(n=>c.st.push({id:uid(),n}));render();toast('أُضيف الطلبة')}
+function rosterNames(sheet, XLSX) {
+  if (!sheet || !sheet['!ref']) throw new Error('ورقة Excel الأولى فارغة');
+  const cells = new Map();
+  for (const [address, cell] of Object.entries(sheet)) {
+    if (!/^[A-Z]+[1-9]\d*$/.test(address) || cell.f || typeof cell.v !== 'string') continue;
+    const name = cell.v.trim().replace(/\s+/g, ' ');
+    if (!name) continue;
+    const {r, c} = XLSX.utils.decode_cell(address);
+    if (!cells.has(r)) cells.set(r, []);
+    cells.get(r).push({c, name});
+  }
+  const rows = [...cells.keys()].sort((a,b) => a-b);
+  const headers = /^(?:الاسم|الإسم|الاسم الكامل|اسم الطالب(?:ة|\/ة)?(?: الكامل)?|أسماء الطلبة|أسماء الطالبات|اسم المتعلم|student name|full name|name)$/i;
+  let column = 0, start = -1;
+  for (const r of rows.slice(0, 20)) {
+    const header = cells.get(r).find(cell => headers.test(cell.name));
+    if (header) { column = header.c; start = r; break; }
+  }
+  if (start === -1 && rows.some(r => cells.get(r).some(cell => cell.c !== 0))) throw new Error('اكتبي «اسم الطالب» فوق عمود الأسماء في الورقة الأولى');
+  return rows.filter(r => r > start).map(r => cells.get(r).find(cell => cell.c === column)?.name).filter(name => name && /\p{L}/u.test(name) && !headers.test(name));
+}
+async function importRoster(input) {
+  const file = input.files[0], target = cls();
+  if (!file || !target) return;
+  input.disabled = true;
+  try {
+    if (!window.XLSX) throw new Error('تعذّر تحميل قارئ Excel. تحققي من الاتصال وأعيدي فتح راصد');
+    if (!/\.xlsx?$/i.test(file.name)) throw new Error('اختاري ملف Excel بصيغة xlsx أو xls');
+    if (file.size > 10 * 1024 * 1024) throw new Error('اختاري ملفًا أصغر من 10 ميغابايت');
+    let book;
+    try { book = XLSX.read(await file.arrayBuffer(), {type:'array', sheets:0}); }
+    catch { throw new Error('تعذّرت قراءة الملف. افتحيه في Excel واحفظيه مجددًا'); }
+    const names = rosterNames(book.Sheets[book.SheetNames[0]], XLSX);
+    if (!names.length) throw new Error('لم تظهر أسماء في الورقة الأولى');
+    if (!input.isConnected || cls() !== target) return;
+    const key = name => name.trim().replace(/\s+/g, ' ').normalize('NFC');
+    const known = new Set(target.st.map(student => key(student.n)));
+    const additions = [];
+    for (const name of names) {
+      if (known.has(key(name))) continue;
+      known.add(key(name));
+      additions.push({id:uid(), n:name});
+    }
+    if (!additions.length) throw new Error('جميع الأسماء موجودة في هذا الصف');
+    const previous = target.st;
+    target.st = previous.concat(additions);
+    try { localStorage.setItem(KEY, JSON.stringify(S)); }
+    catch { target.st = previous; throw new Error('تعذّر حفظ الأسماء في هذا المتصفح'); }
+    render();
+    toast('تمت إضافة ' + additions.length + ' إلى «' + target.n + '»');
+  } catch (error) { toast(error.message); }
+  finally { input.value = ''; input.disabled = false; }
+}
 function addM(){if(!v('nm'))return;const x={id:uid(),n:v('nm'),sk:[]};S.subjects.push(x);ui.sub=x.id;ui.sk=null;render()}
 function addK(){const s=sub(),mx=Math.max(1,Math.round(parseFloat(v('kx'))||10)),ind=v('ki').split('\n').map(l=>l.split('|')).map(a=>[a[0].trim(),Math.round(parseFloat(a[1]))||0]).filter(a=>a[0]);
  if(!v('kn')||!ind.length)return toast('أدخل اسم البرنامج ومهارة واحدة على الأقل');
