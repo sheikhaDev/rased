@@ -63,6 +63,7 @@ body.home-screen{background:#073c37}.home-screen header{display:none}
 nav button.on{border-color:var(--button-mint)}
 #rosterFile::file-selector-button{background:var(--button-mint);color:var(--button-ink);border:0;border-radius:8px;padding:8px 12px;cursor:pointer}
 @media(max-width:850px){.start-links{padding:8px}.start-links button{padding-inline:12px}}
+.teacher-preview{display:grid;gap:10px;text-align:start;max-width:320px;margin:0 auto 18px}.teacher-preview label{display:grid;gap:3px;font-weight:700}.teacher-preview small{color:#d7eade}.teacher-preview input{background:#fff;color:#153b32}
 </style></head><body>
 <header><div class="lg"><b>راصد</b><span>تقويم المهارات في الحصة</span></div><nav id="nav"></nav></header>
 <main id="m"></main><div id="toast"></div>
@@ -94,7 +95,7 @@ const cls=()=>S.classes.find(c=>c.id===ui.cid)||S.classes[0],sub=()=>S.subjects.
 function set(k,v){ui[k]=v;if(k=='cid'){ui.i=0}if(k=='sub'){ui.sk=sub()?.sk[0]?.id;ui.i=0}if(k=='sk')ui.i=0;render()}
 function tab(t){ui.tab=t;render()}
 function vHome(){
- return `<section class="start-panel" aria-labelledby="startTitle"><h1 id="startTitle">راصد</h1><p>مساعد المعلّم لرصد المهارات أثناء الحصة</p><button onclick="tab('rate')">بدء الرصد ←</button></section>
+ return `<section class="start-panel" aria-labelledby="startTitle"><h1 id="startTitle">راصد</h1><p>مساعد المعلّم لرصد المهارات أثناء الحصة</p><div class="teacher-preview"><label>اسم المعلّم<input type="text" autocomplete="off" placeholder="اسم تجريبي"></label><label>كلمة المرور<input type="password" autocomplete="new-password" placeholder="كلمة مرور تجريبية"></label><small>واجهة تجريبية. يمكنك بدء الرصد وترك الحقلين فارغين.</small></div><button onclick="tab('rate')">بدء الرصد ←</button></section>
  <div class="start-links"><button onclick="tab('set')"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6m1 3a5 5 0 0 1 4 5"/></svg><span><strong>إدارة الصفوف</strong><small>استيراد الطلبة وإعداد المهارات</small></span></button><button onclick="tab('dash')"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v16h17M8 16v-4m5 4V8m5 8V5"/></svg><span><strong>لوحة المتابعة</strong><small>متابعة مستوى إتقان المهارات</small></span></button><button onclick="tab('rep')"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7m-7 4h5"/></svg><span><strong>التقارير</strong><small>عرض نتائج الرصد</small></span></button></div>`;
 }
 function render(){document.body.classList.toggle('home-screen', ui.tab==='home');const T={home:'الرئيسية',rate:'✏️ الرصد',dash:'📊 اللوحة',rep:'📄 التقارير',set:'⚙️ الإدارة'};
@@ -106,8 +107,7 @@ const wordIndicators=["إنشاء جدول","إضافة صفوف وأعمدة","
 function gradeNumber(name){const clean=name.replace(/[٠-٩]/g,c=>'٠١٢٣٤٥٦٧٨٩'.indexOf(c));const g=clean.match(/(?:الصف|صف)\s*(1[0-2]|[1-9])\b/);if(g)return +g[1];for(let j=gradeWords.length-1;j>=0;j--)if(clean.includes(gradeWords[j]))return j+1;return 0}
 
 const mastery=.75;
-const requests=new Map();
-const newestRequest=new Map();
+
 function complete(k,v){return !!k?.ind.length && k.ind.every(i=>Number.isFinite(v?.r?.[i.id]) && v.r[i.id]>=0 && v.r[i.id]<=i.w && i.w>0)}
 function profile(st){
  const s=sub(), skills=[];
@@ -140,45 +140,14 @@ function descriptor(mode,st){
  return {scope,key,payload};
 }
 function current(mode){const st=cls()?.st.find(x=>x.id===ui.rs);return mode==='class'||st?descriptor(mode,st):null}
-function stored(d){const entry=S.planCache?.[d.scope];return entry?.key===d.key?entry:null}
-function messages(code){
- const m={LOGIN:'سجّل الدخول بحساب المعلم المخوّل.',ROLE:'هذا الحساب لا يملك صلاحية المعلم.',TEACHER_SITE_DISABLED:'التوليد متوقف في إعدادات بيئة المعلمين.',KEY_UNAVAILABLE:'مفتاح الخدمة غير متاح للدالة. راجع مسؤول المشروع.',INPUT:'تحقّق من الصف وعناوين المهارات ودرجاتها.',SIZE:'تجاوز الطلب الحجم المدعوم.',TIMEOUT:'انتهت مهلة الخدمة. أعد المحاولة.',INCOMPLETE:'وصلت استجابة غير مكتملة. أعد المحاولة.',PROVIDER_429:'بلغت الخدمة حد الطلبات. أعد المحاولة لاحقًا.'};
- return m[code]||'تعذّر إعداد النشاط. راجع سجل الدالة برقم المتابعة.';
+function classActivities(d){
+ const items=d.payload.skills.map(({lesson,skill,value,total})=>{
+  const task=lesson.toLowerCase().includes('word')?({'إنشاء جدول':'إنشاء جدول صغير والتحقق من عدد صفوفه وأعمدته','إضافة صفوف وأعمدة':'توسيع جدول جاهز بصف وعمود','تنسيق الحدود والتظليل':'تظليل صف العناوين وتطبيق الحدود على الخلايا','حفظ المستند':'حفظ ملف باسم محدد وإعادة فتحه'})[skill]:null;
+  return '<li><b>'+e(skill)+'</b> · يحتاج '+value+' من '+total+' إلى دعم. اعرض مثالًا لمدة دقيقة، ثم خصّص ثلاث دقائق لتدريب ثنائي على '+e(typeof task==='string'?task:'مهارة «'+skill+'» ضمن «'+lesson+'»')+'.</li>';
+ });
+ return '<h4>أنشطة الحصة القادمة</h4><ul>'+items.join('')+'</ul><p>في نهاية النشاط، اطلب من كل طالب تنفيذ المهمة بمفرده وسجّل درجته مجددًا.</p>';
 }
-async function generate(mode){
- const d=current(mode);if(!d||requests.get(d.key)?.busy)return;
- const old=stored(d), originalClass=ui.cid, originalSubject=ui.sub, originalStudent=ui.rs, originalState=S;
- if(mode==='class'&&old)return render();
- newestRequest.set(d.scope,d.key);requests.set(d.key,{busy:true});render();
- try{
-  if(!d.payload.grade)throw Error('حدّد رقم الصف في شاشة الإدارة.');
-  const labels=[d.payload.subject,...d.payload.skills.flatMap(i=>[i.lesson,i.skill])];
-  const names=S.classes.flatMap(c=>c.st.map(st=>st.n.trim())).filter(Boolean);
-  if(labels.some(label=>names.some(name=>label.includes(name))||/[@<>]|https?:|\d{7}/i.test(label)))throw Error('احذف البيانات الشخصية من عناوين المادة والمهارات قبل التوليد.');
-  const user=window.netlifyIdentity?.currentUser();
-  if(!user)throw Error(messages('LOGIN'));
-  const variant=old?(old.variant+1)%10001:0;
-  const res=await fetch('/.netlify/functions/intervention',{method:'POST',signal:AbortSignal.timeout(14000),headers:{'Content-Type':'application/json',Authorization:'Bearer '+await user.jwt()},body:JSON.stringify({...d.payload,variant})});
-  const body=await res.json();
-  if(!res.ok)throw Error(messages(body.code)+(body.id?' · '+body.id:''));
-  const result=body.result, list=mode==='class'?result?.activities:result?.tasks;
-  if(body.source!=='Gemini'||!Array.isArray(list)||!list.length||list.length>3||list.some(x=>typeof x!=='string'||!x.trim())||(mode==='class'&&(!result.check||!result.criterion)))throw Error(messages('INCOMPLETE'));
-  if(old&&JSON.stringify(old.result)===JSON.stringify(result))throw Error('عاد النشاط نفسه. يمكنك طلب بديل مرة أخرى.');
-  if(newestRequest.get(d.scope)===d.key && S===originalState && (ui.cid!==originalClass || ui.sub!==originalSubject || (mode==='individual' && ui.rs!==originalStudent) || current(mode)?.key===d.key)){(S.planCache??={})[d.scope]={key:d.key,result,variant};save()}
-  requests.delete(d.key);
- }catch(err){requests.set(d.key,{message:err.name==='TimeoutError'?messages('TIMEOUT'):err instanceof TypeError?'تعذّر الوصول إلى الخدمة. تحقّق من الاتصال.':err.message})}
- render();
-}
-function aiPanel(d){
- const mode=d.payload.mode, entry=stored(d), state=requests.get(d.key)||{}, r=entry?.result;
- const list=r&&(r.tasks||r.activities);
- const labels=mode==='class'?['اقتراح الأنشطة الجماعية','']:['توليد الخطة','اقترح نشاطًا بديلًا'];
- return (list?'<ul>'+list.map(x=>'<li>'+e(x)+'</li>').join('')+'</ul><small>المصدر · Gemini</small>':'')+
- (r?.check?'<h4>التقويم السريع</h4><p>'+e(r.check)+'</p><b>معيار النجاح</b><p>'+e(r.criterion)+'</p>':'')+
- '<p role="status">'+e(state.busy?'جارٍ الإعداد…':state.message||'')+'</p>'+
- ((!entry||mode==='individual')?'<button class="b np" '+(state.busy?'disabled':'')+' onclick="generate(\''+mode+'\')">'+(entry?labels[1]:labels[0])+'</button>':'');
-}
-function openClassAnalysis(){ui.ai=1;render();if(current('class'))generate('class')}
+function openClassAnalysis(){ui.ai=1;render()}
 function vDash(){
  const c=cls();if(!c||!sub())return empty('أضف صفًا ومادة أولًا.');
  const a=analysis();
@@ -195,7 +164,7 @@ function vDash(){
  const grades='<section class="c"><h3>درجات الطلبة في المهارات</h3><div class="tw"><table class="ht"><tr><th>الطالب</th>'+a.rows[0].skills.map(i=>'<th>'+e(i.lesson)+' · '+e(i.skill)+'</th>').join('')+'</tr>'+a.rows.map(r=>'<tr><td>'+e(r.st.n)+'</td>'+r.skills.map(i=>'<td><span class="cell" style="background:'+cl(i.value/i.total)+'">'+i.value+' / '+i.total+'</span></td>').join('')+'</tr>').join('')+'</table></div></section>';
  const skills='<section class="c"><h3>المهارات من الأصعب إلى الأسهل</h3>'+a.skills.map(i=>'<div class="sk"><div class="row"><b>'+e(i.lesson)+' · '+e(i.skill)+'</b><span class="mu">متقنون '+(a.n-i.value)+' · يحتاجون دعمًا '+i.value+'</span></div><div class="bar"><i style="background:'+cl(1-i.value/a.n)+';width:'+100*(1-i.value/a.n)+'%"></i></div></div>').join('')+'<p class="mu">تبيّن الأشرطة نسبة من أتقنوا كل مهارة من الطلبة مكتملي التقييم.</p></section>';
  const strong=a.skills.filter(i=>1-i.value/a.n>=.8).map(i=>e(i.skill));const d=descriptor('class');
- return pick()+hero+dist+grades+skills+'<section class="c"><h3>الخطط الفردية</h3>'+ (eligible.map(r=>'<button class="b g" onclick="ui.rs=cls().st['+c.st.indexOf(r.st)+'].id;tab(\'rep\')">'+e(r.st.n)+'</button>').join(' ')||'أتقن الجميع المهارات.')+'</section>'+ '<section class="c"><button class="b" onclick="openClassAnalysis()">تحليل الصعوبات واقتراح الأنشطة العلاجية</button>'+(ui.ai?'<h4>نقاط القوة</h4><p>'+(strong.join('، ')||'لم تبلغ أي مهارة إتقان ٨٠٪ من الصف.')+'</p><h4>أولويات الحصة القادمة</h4><p>'+ (a.shared.map(i=>e(i.lesson)+' · '+e(i.skill)+' ('+i.value+' من '+a.n+')').join('، ')||'لا توجد صعوبة مشتركة تستدعي إعادة الشرح الجماعي.')+'</p><p class="mu">تقتصر الأولويات على الطلبة مكتملي التقييم. الأولوية الجماعية عند احتياج طالبين على الأقل و٣٠٪ من المقوّمين للدعم. تُتابع الصعوبات الأقل انتشارًا فرديًا.</p>'+(d?aiPanel(d):''):'')+'</section>'+'<button class="b g big" onclick="xl()">تصدير الدرجات إلى Excel</button>';
+ return pick()+hero+dist+grades+skills+'<section class="c"><h3>الخطط الفردية</h3>'+ (eligible.map(r=>'<button class="b g" onclick="ui.rs=cls().st['+c.st.indexOf(r.st)+'].id;tab(\'rep\')">'+e(r.st.n)+'</button>').join(' ')||'أتقن الجميع المهارات.')+'</section>'+ '<section class="c"><button class="b" onclick="openClassAnalysis()">تحليل الصعوبات واقتراح الأنشطة العلاجية</button>'+(ui.ai?'<h4>نقاط القوة</h4><p>'+(strong.join('، ')||'لم تبلغ أي مهارة إتقان ٨٠٪ من الصف.')+'</p><h4>أولويات الحصة القادمة</h4><p>'+ (a.shared.map(i=>e(i.lesson)+' · '+e(i.skill)+' ('+i.value+' من '+a.n+')').join('، ')||'لا توجد صعوبة مشتركة تستدعي إعادة الشرح الجماعي.')+'</p><p class="mu">تقتصر الأولويات على الطلبة مكتملي التقييم. الأولوية الجماعية عند احتياج طالبين على الأقل و٣٠٪ من المقوّمين للدعم. تُتابع الصعوبات الأقل انتشارًا فرديًا.</p>'+(d?classActivities(d):''):'')+'</section>'+'<button class="b g big" onclick="xl()">تصدير الدرجات إلى Excel</button>';
 }
 function vRate(){const c=cls(),s=sub(),k=skl();if(!c||!s||!k||!c.st.length)return pick(1)+empty('أضف صفًا وطلبة ومادة ومهارة لتبدأ الرصد.');
  ui.i=Math.min(ui.i,c.st.length-1);const st=c.st[ui.i],key=st.id+k.id;if(ui.dk!==key){ui.dk=key;ui.dr={};ui.dd=[];ui.nt=''}
@@ -212,14 +181,35 @@ function vRate(){const c=cls(),s=sub(),k=skl();if(!c||!s||!k||!c.st.length)retur
 function td(j){const d=skl().df[j],x=ui.dd.indexOf(d);x<0?ui.dd.push(d):ui.dd.splice(x,1);render()}
 function sv(){const c=cls(),k=skl(),st=c.st[ui.i],r={};if(!k.ind.every(i=>ui.dr[i.id]!=null))return toast('اختر درجة لكل مؤشر أولًا');k.ind.forEach(i=>r[i.id]=ui.dr[i.id]);
  burst(pc(k,r));S.ev.push({id:uid(),sid:st.id,cid:c.id,sk:k.id,dt:new Date().toISOString().slice(0,10),r,d:[...ui.dd],n:ui.nt,p:pc(k,r)});
- ui.rs=st.id;const pending=descriptor("individual",st);if(pending && window.netlifyIdentity?.currentUser() && !stored(pending))generate("individual");ui.checkCase=null;ui.editCase=null;toast(`حُفظ: ${st.n} ← ${f1(pc(k,r)*k.mx)}/${k.mx}`);if(ui.i<c.st.length-1)ui.i++;else toast('🎉 اكتمل رصد الصف');ui.dk='';render()}
+ ui.rs=st.id;ui.checkCase=null;ui.editCase=null;toast(`حُفظ: ${st.n} ← ${f1(pc(k,r)*k.mx)}/${k.mx}`);if(ui.i<c.st.length-1)ui.i++;else toast('🎉 اكتمل رصد الصف');ui.dk='';render()}
+function localPlan(d){
+ const variant=S.localVariants?.[d.scope];
+ const alternative=variant?.key===d.key && variant.alternative;
+ const wordTasks={
+  'إنشاء جدول':['أدرج جدولًا بعمودين وثلاثة صفوف، واكتب «اليوم» و«المهمة» في صف العناوين.','أنشئ جدول حصص بثلاثة أعمدة وصفّين، ثم عدّ خلاياه للتأكد من أبعاده.'],
+  'إضافة صفوف وأعمدة':['في جدول جاهز، أضف صفًا في الأسفل وعمودًا إلى اليسار، ثم اكتب في كل منهما.','وسّع جدول الحصص بإضافة صف لحصة جديدة وعمود لاسم المعلّم.'],
+  'تنسيق الحدود والتظليل':['حدّد صف العناوين وظلّله، ثم أظهر الحدود حول خلايا الجدول.','في جدول جاهز، ظلّل خلية واحدة وأضف حدًا خارجيًا للجدول. تحقّق من بقاء بقية الخلايا بلا تظليل.'],
+  'حفظ المستند':['احفظ المستند باسم «تدريبي» في مجلد تختاره، ثم افتحه من المجلد.','احفظ نسخة باسم «جدول الحصص»، ثم افتحها وتحقّق من ظهور آخر تعديل.']
+ };
+ return [...d.payload.skills].sort((a,b)=>a.value/a.total-b.value/b.total).map(i=>{
+  const pair=/word/i.test(i.lesson)&&Object.hasOwn(wordTasks,i.skill)?wordTasks[i.skill]:null;
+  const task=pair?pair[Number(!!alternative)]:(alternative?'صحّح مثالًا ناقصًا في مهارة «'+i.skill+'» من درس «'+i.lesson+'»، ثم اشرح التعديل.':'طبّق مهارة «'+i.skill+'» على مثال جديد من درس «'+i.lesson+'»، ثم قارن نتيجتك بنموذج الدرس.');
+  return i.value/i.total<.5?'استعن بنموذج المعلّم أولًا. '+task:task+' نفّذ المهمة بنفسك.';
+ });
+}
+function alternateLocalPlan(){
+ const d=current('individual');if(!d)return;
+ const previous=S.localVariants?.[d.scope];
+ (S.localVariants??={})[d.scope]={key:d.key,alternative:!(previous?.key===d.key && previous.alternative)};
+ render();
+}
 function vRep(){
  const c=cls();if(!c?.st.length||!sub())return empty('أضف صفًا وطلبة ومادة أولًا.');
  const st=c.st.find(x=>x.id===ui.rs)||c.st[0];ui.rs=st.id;
  const d=descriptor('individual',st);
  const report='<section class="c"><pre id="rep">'+e(rtext(st))+'</pre></section>';
- const plan=d?'<section class="c"><h3>الخطة العلاجية الفردية · '+e(st.n)+'</h3>'+aiPanel(d)+'</section>':'';
- return pick()+'<div class="c np"><select onchange="ui.rs=this.value;render()">'+opts(c.st,st.id,x=>x.n)+'</select></div>'+plan+report+'<div class="row np"><button class="b" onclick="cp()">نسخ '+(d&&stored(d)?'الخطة':'التقرير')+'</button><button class="b g" onclick="print()">طباعة / حفظ PDF</button><button class="b g" onclick="xl()">تصدير الدرجات إلى Excel</button></div>';
+ const plan=d?'<section class="c"><h3>الخطة العلاجية الفردية · '+e(st.n)+'</h3>'+'<ol>'+localPlan(d).map(task=>'<li>'+e(task)+'</li>').join('')+'</ol><button class="b g np" onclick="alternateLocalPlan()">اقترح نشاطًا بديلًا</button></section>':'';
+ return pick()+'<div class="c np"><select onchange="ui.rs=this.value;render()">'+opts(c.st,st.id,x=>x.n)+'</select></div>'+plan+report+'<div class="row np"><button class="b" onclick="cp()">نسخ '+(d?'الخطة':'التقرير')+'</button><button class="b g" onclick="print()">طباعة / حفظ PDF</button><button class="b g" onclick="xl()">تصدير الدرجات إلى Excel</button></div>';
 }
 function rtext(st){const s=sub(),L=[`تقرير أداء وصفي: ${st.n}`,`${cls().n} — ${s.n}`,`التاريخ: ${new Date().toISOString().slice(0,10)}`,''];let t=0,totalWeight=0,m=0,ct=0;
  s.sk.forEach(k=>{const h=hist(st.id,k.id);if(!complete(k,h.at(-1)))return;const v=h.at(-1),w=k.ind.filter(i=>v.r[i.id]/i.w<mastery).map(i=>`${i.n} (${v.r[i.id]}/${f1(i.w)})`),g=k.ind.filter(i=>v.r[i.id]/i.w>=mastery).map(i=>`${i.n} (${f1(v.r[i.id])}/${f1(i.w)})`);ct++;t+=pc(k,v.r)*k.mx;totalWeight+=k.mx;m+=g.length;
@@ -227,7 +217,7 @@ function rtext(st){const s=sub(),L=[`تقرير أداء وصفي: ${st.n}`,`${c
   if(g.length)L.push(`  نقاط القوة: ${g.join('، ')}`);if(w.length)L.push(`  يحتاج تدريبًا على: ${w.join('، ')}`);if(v.d.length)L.push(`  الصعوبات المرصودة: ${v.d.join('، ')}`);if(v.n)L.push(`  ملاحظة المعلم: ${v.n}`);L.push('')});
  if(!ct)return L.concat('لا توجد تقويمات مسجلة لهذا الطالب بعد.').join('\n');const a=10*t/totalWeight;
  L.push(`الخلاصة: المتوسط العام ${f1(a)}/10 (${lv(a/10)})، عدد المهارات المتقنة ${m}.`,profile(st)?"اكتمل تقييم المادة.":"لم يكتمل تقييم جميع مهارات المادة.");return L.join('\n')}
-async function cp(){const d=current('individual'),r=d&&stored(d);const text=r?['الخطة العلاجية الفردية · '+cls().st.find(x=>x.id===ui.rs).n,...r.result.tasks].join('\n'):$('#rep').textContent;try{await navigator.clipboard.writeText(text);toast('تم النسخ')}catch{toast('تعذّر النسخ. حدّد النص وانسخه.')}}
+async function cp(){const d=current('individual');const text=d?['الخطة العلاجية الفردية · '+cls().st.find(x=>x.id===ui.rs).n,...localPlan(d)].join('\n'):$('#rep').textContent;try{await navigator.clipboard.writeText(text);toast('تم النسخ')}catch{toast('تعذّر النسخ. حدّد النص وانسخه.')}}
 function vSet(){const c=cls(),s=sub();return`<div class="c"><h3>الصفوف والطلبة</h3><div class="row"><input id="nc" placeholder="اسم صف جديد"><button class="b" onclick="addC()">إضافة صف</button></div>
  ${S.classes.map(x=>`<div class="row" style="margin-top:8px;justify-content:space-between"><b style="flex:1">${e(x.n)} <span class="mu">(${x.st.length})</span></b><button class="b x" onclick="del('c','${x.id}')">حذف</button></div>`).join('')}
  ${c?`<h4>إضافة طلبة إلى «${e(c.n)}»</h4><label>الصف الدراسي <select onchange="cls().grade=Number(this.value);render()"><option value="">اختر الصف</option>${Array.from({length:12},(_,j)=>`<option value="${j+1}" ${(c.grade||gradeNumber(c.n))===j+1?"selected":""}>${j+1}</option>`).join("")}</select></label><select onchange="set('cid',this.value)">${opts(S.classes,c.id,x=>x.n)}</select><p>في الورقة الأولى، ضعي كل اسم في صف تحت عنوان «اسم الطالب».</p><label for="rosterFile">استيراد أسماء الطلبة من Excel</label><input id="rosterFile" type="file" accept=".xlsx,.xls" onchange="importRoster(this)">
@@ -238,7 +228,7 @@ function vSet(){const c=cls(),s=sub();return`<div class="c"><h3>الصفوف و�
  <textarea id="ki" placeholder="المهارات: مهارة في كل سطر مع درجتها (اختياري)، مثال:&#10;إنشاء جدول | 3&#10;حفظ المستند | 2" style="margin-top:8px"></textarea><textarea id="kd" placeholder="الصعوبات الشائعة: صعوبة في كل سطر"></textarea>
  <button class="b" style="margin-top:8px" onclick="addK()">إضافة البرنامج</button>
  ${s.sk.map(k=>`<div class="fu"><div class="row" style="justify-content:space-between"><b>${e(k.n)} <span class="mu">من ${k.mx}</span></b><button class="b x" onclick="del('k','${k.id}')">حذف</button></div><span class="mu">${k.ind.map(i=>e(i.n)+' ('+i.w+')').join(' · ')}</span></div>`).join('')}`:''}</div>
- <div class="c"><button class="b g" onclick="if(confirm('مسح كل التقويمات مع الإبقاء على الطالبات والمهارات؟')){S.ev=[];S.interventions=[];S.planCache={};requests.clear();ui.dk='';render();toast('تم مسح التقويمات')}">مسح التقويمات فقط</button> <button class="b g" onclick="if(confirm('سيُعاد ضبط كل البيانات إلى النموذج التجريبي. متابعة؟')){S=seed();load2()}">استعادة الصف والمهارات الأساسية</button> <button class="b x" onclick="if(confirm('حذف جميع البيانات؟')){S={classes:[],subjects:[],ev:[]};load2()}">مسح كل شيء</button></div>`}
+ <div class="c"><button class="b g" onclick="if(confirm('مسح كل التقويمات مع الإبقاء على الطالبات والمهارات؟')){S.ev=[];S.interventions=[];S.localVariants={};delete S.planCache;ui.dk='';render();toast('تم مسح التقويمات')}">مسح التقويمات فقط</button> <button class="b g" onclick="if(confirm('سيُعاد ضبط كل البيانات إلى النموذج التجريبي. متابعة؟')){S=seed();load2()}">استعادة الصف والمهارات الأساسية</button> <button class="b x" onclick="if(confirm('حذف جميع البيانات؟')){S={classes:[],subjects:[],ev:[]};load2()}">مسح كل شيء</button></div>`}
 function load2(){ui.cid=S.classes[0]?.id;ui.sub=S.subjects[0]?.id;ui.sk=S.subjects[0]?.sk[0]?.id;ui.i=0;ui.dk='';render()}
 const v=id=>$('#'+id).value.trim();
 function addC(){if(!v('nc'))return;const x={id:uid(),n:v('nc'),st:[]};S.classes.push(x);ui.cid=x.id;render()}
@@ -321,9 +311,4 @@ async function getDl(){try{const d=await window.claude?.use('downloads');if(d)re
  return{save:async({filename,data})=>{const b=data instanceof Blob?data:new Blob([data]),u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000)}}}
 if('serviceWorker' in navigator&&location.protocol.indexOf('http')==0)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 load();render();
-if(location.protocol==='https:' && !location.hostname.endsWith('github.io')){
- const sdk=document.createElement('script');sdk.src='https://identity.netlify.com/v1/netlify-identity-widget.js';
- sdk.onload=()=>{const id=window.netlifyIdentity;if(id){id.on('login',()=>{id.close();render()});id.on('logout',render);id.on('init',render);id.init()}};
- document.head.appendChild(sdk);
-}
 </script></body></html>
