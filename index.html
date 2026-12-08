@@ -45,17 +45,22 @@ pre{white-space:pre-wrap;font:inherit;margin:0}.c svg{width:100%;height:auto;dis
 header{background:linear-gradient(135deg,#0b3d39,#0b6e66)}.c{border-radius:16px}.b:active{transform:scale(.97)}
 .bu{position:fixed;bottom:22%;font-size:30px;pointer-events:none;z-index:30;animation:up 1.2s ease-out forwards}@keyframes up{to{transform:translateY(-240px) rotate(25deg);opacity:0}}@media(prefers-reduced-motion:reduce){.bu{display:none}}
 
-.start-panel{position:relative;isolation:isolate;overflow:hidden;background:#0b4540;color:white;border-radius:22px;padding:clamp(26px,5vw,58px);margin:12px 0 16px}
-.start-panel::before{content:'';position:absolute;z-index:-1;left:-110px;bottom:-185px;width:420px;height:420px;border-radius:50%;background:repeating-radial-gradient(circle,transparent 0 32px,rgba(119,226,197,.16) 33px 34px)}
-.start-panel h1{font-family:inherit;font-weight:800;font-size:clamp(40px,8vw,72px);line-height:1.2;margin:0 0 8px}
-.start-panel p{font-size:clamp(16px,2.5vw,22px);margin:0 0 24px;color:#d5eee8}
-.start-panel button,.start-links button{font:inherit;cursor:pointer;border-radius:12px;font-weight:700}
-.start-panel button{padding:10px 26px;border:0;background:#e2fcbb;color:#14392e}
-.start-links{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
-.start-links button{background:var(--cd);border:1px solid var(--ln);color:var(--tx);padding:18px;text-align:start}
-.start-links strong,.start-links small{display:block}.start-links strong{font-size:18px}.start-links small{color:var(--mu);font-size:14px;font-weight:500;margin-top:3px}
-.start-links button:hover{border-color:var(--pr)}
-@media(max-width:600px){.start-links{grid-template-columns:1fr;gap:8px}.start-links button{padding:12px 16px}nav button{font-size:13px}}
+
+body.home-screen{background:#083c37}
+.home-screen header{display:none}
+.home-screen main{box-sizing:border-box;position:relative;isolation:isolate;display:grid;grid-template-rows:1fr auto;width:100%;max-width:none;min-height:100vh;min-height:100svh;margin:0;padding:clamp(24px,6vw,100px);gap:clamp(24px,5vh,64px);overflow:hidden;background:linear-gradient(125deg,#125e50 0%,#08483f 44%,#062e2c 100%);color:white}
+.home-screen main::before{content:'';position:absolute;z-index:-1;left:5%;top:8%;width:min(46vw,68vh);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 50% 50%,#b7f4b7 0 1%,transparent 1.4%),radial-gradient(circle at 71% 31%,#9bddb2 0 .9%,transparent 1.4%),repeating-radial-gradient(circle,transparent 0 11%,rgba(193,255,221,.21) 11.2% 11.6%,transparent 12%),conic-gradient(from 215deg,transparent 55%,rgba(135,235,182,.17) 74%,transparent 74.3%);border:1px solid #ffffff25;pointer-events:none}
+.start-panel{align-self:center;padding-block:16px}
+.start-panel h1{font-size:clamp(68px,10vw,152px);line-height:1.15;margin:0;color:#f3fff7}
+.start-panel p{font-size:clamp(17px,2vw,29px);color:#cee9dd;margin:10px 0 30px}
+.start-panel button,.start-links button{font:inherit;cursor:pointer}
+.start-panel button{border:0;border-radius:14px;padding:14px 32px;background:#d5f7ac;color:#113b31;font-weight:800;font-size:18px}
+.start-links{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.start-links button{position:relative;text-align:start;padding:22px;padding-inline-end:44px;color:#f3fff9;background:#124e45;border:1px solid #609084;border-radius:16px}
+.start-links button::after{content:'←';position:absolute;inset-inline-end:16px;top:50%;transform:translateY(-50%);color:#b6e7c8}
+.start-links strong,.start-links small{display:block}.start-links strong{font-size:20px}.start-links small{color:#d0e6dc;font-size:14px;margin-top:2px}
+.start-links button:hover{background:#196354}.start-panel button:hover{background:#e6ffd0}.home-screen button:focus-visible{outline:3px solid white;outline-offset:3px}
+@media(max-width:650px){.home-screen main{padding:24px 20px max(24px,env(safe-area-inset-bottom));gap:20px}.home-screen main::before{width:70vw;left:-33vw;top:5%;opacity:.65}.start-links{grid-template-columns:1fr;gap:9px}.start-links button{padding:13px 17px;padding-inline-end:42px}.start-links strong{font-size:17px}.start-panel p{max-width:24ch}nav button{font-size:13px}}
 </style></head><body>
 <header><div class="lg"><b>راصد</b><span>تقويم المهارات في الحصة</span></div><nav id="nav"></nav></header>
 <main id="m"></main><div id="toast"></div>
@@ -90,7 +95,7 @@ function vHome(){
  return `<section class="start-panel" aria-labelledby="startTitle"><h1 id="startTitle">راصد</h1><p>مساعد المعلّم لرصد المهارات أثناء الحصة</p><button onclick="tab('rate')">بدء الرصد ←</button></section>
  <div class="start-links"><button onclick="tab('set')"><strong>إدارة الصفوف</strong><small>استيراد الطلبة وإعداد المهارات</small></button><button onclick="tab('dash')"><strong>لوحة المتابعة</strong><small>متابعة مستوى إتقان المهارات</small></button><button onclick="tab('rep')"><strong>التقارير</strong><small>عرض نتائج الرصد</small></button></div>`;
 }
-function render(){const T={home:'الرئيسية',rate:'✏️ الرصد',dash:'📊 اللوحة',rep:'📄 التقارير',set:'⚙️ الإدارة'};
+function render(){document.body.classList.toggle('home-screen', ui.tab==='home');const T={home:'الرئيسية',rate:'✏️ الرصد',dash:'📊 اللوحة',rep:'📄 التقارير',set:'⚙️ الإدارة'};
  $('#nav').innerHTML=Object.keys(T).map(k=>`<button class="${ui.tab==k?'on':''}" onclick="tab('${k}')">${T[k]}</button>`).join('');
  $('#m').innerHTML={home:vHome,rate:vRate,dash:vDash,rep:vRep,set:vSet}[ui.tab]();save()}
 function pick(p){return`<div class="c np"><div class="row"><select ${sel('s1',"set.bind(0,'cid')")}>${opts(S.classes,cls()?.id,x=>x.n)}</select><select onchange="set('sub',this.value)">${opts(S.subjects,sub()?.id,x=>x.n+(x.lock?' (قريبًا)':''))}</select>${p?`<select onchange="set('sk',this.value)">${opts(sub()?.sk||[],skl()?.id,x=>x.n)}</select>`:''}</div></div>`}
